@@ -8,6 +8,7 @@ import Answer from "@/components/Answer";
 import MicButton from "@/components/MicButton";
 import AutoText from "@/components/AutoText";
 import SafeBoundary from "@/components/SafeBoundary";
+import CheckReport from "@/components/CheckReport";
 import { runChecks, wordsExcludingCitations } from "@/lib/checks";
 import { segmentsToMarked } from "@/lib/marked";
 import { AI_LEVELS, AI_DECLARATIONS } from "@/lib/atelierText";
@@ -765,6 +766,33 @@ export default function AtelierPage() {
               <div className="bg-white border rounded-lg p-4"><Answer message={{ citations: a.global_critique }} /></div>
             </>
           )}
+          <div className="bg-white border rounded-lg p-3 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm">
+                <strong>Vérifier citations et copies</strong> : passages trop proches d'une source sans citation, idées reprises de tes fiches, citations qui ne
+                correspondent pas à la source, à la page ou au bon auteur. Tout reste dans l'appli.
+              </span>
+              <button
+                onClick={async () => {
+                  const text = d.sections.map((x) => (x.my_text?.trim() ? x.my_text : x.text_fr || "")).join("\n\n");
+                  if (!text.trim()) return alert("Aucune partie rédigée pour l'instant.");
+                  setBusy("check");
+                  try {
+                    const r = await api("/api/check", { method: "POST", body: { text, assignmentId: Number(id) } });
+                    setAssignment({ text_check: r.report });
+                  } catch (e) {
+                    alert(e.message);
+                  }
+                  setBusy("");
+                }}
+                disabled={!!busy}
+                className="px-3 py-1.5 rounded bg-slate-900 text-white text-sm disabled:opacity-50"
+              >
+                {busy === "check" ? "Vérification (1 à 3 min)…" : a.text_check ? "Vérifier à nouveau" : "Vérifier"}
+              </button>
+            </div>
+            {a.text_check && <CheckReport report={a.text_check} />}
+          </div>
           <h3 className="font-medium text-sm pt-2">Corriger les parties</h3>
           {d.sections.map((s, i) => (
             <SectionCard key={`r${s.id}`} s={s} index={i} defaultOpen={false} onSaved={onSectionSaved} />
