@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { upload } from "@vercel/blob/client";
 import { api } from "@/lib/api";
-import { DEFAULT_BG, DEFAULT_PHOTOS } from "@/lib/backgrounds";
+import { DEFAULT_BG, DEFAULT_PHOTOS, allPhotos } from "@/lib/backgrounds";
 import { DEFAULT_PROFILE } from "@/lib/profileDefault";
 import AutoText from "@/components/AutoText";
 
@@ -82,17 +81,18 @@ export default function Parametres() {
       setBusy(`Envoi ${i + 1} / ${files.length}…`);
       // réduction à 1920 px pour un affichage rapide
       const bitmap = await createImageBitmap(files[i]);
-      const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
       const canvas = document.createElement("canvas");
       canvas.width = Math.round(bitmap.width * scale);
       canvas.height = Math.round(bitmap.height * scale);
       canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      const blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", 0.75));
-      const res = await upload(`fonds/${files[i].name.replace(/\.[^.]+$/, "")}.jpg`, blob, {
-        access: "public",
-        handleUploadUrl: "/api/blob-upload",
-      });
-      added.push({ url: res.url, name: files[i].name });
+      const data = canvas.toDataURL("image/jpeg", 0.72).split(",")[1];
+      try {
+        const res = await api("/api/bg", { method: "POST", body: { name: files[i].name, data } });
+        added.push({ url: res.url, name: files[i].name });
+      } catch (e) {
+        alert(`${files[i].name} : ${e.message}`);
+      }
     }
     await save({ ...bg, photos: [...(bg.photos || []), ...added] });
     setBusy("");
@@ -209,10 +209,13 @@ export default function Parametres() {
 
       <section className="bg-white/90 border rounded-xl p-4 space-y-4">
         <h2 className="font-semibold">Photos de fond</h2>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={bg.useDefaults} onChange={(e) => save({ ...bg, useDefaults: e.target.checked })} />
-          Utiliser mes photos de Norvège ({DEFAULT_PHOTOS.length})
-        </label>
+        <p className="text-sm text-slate-600">
+          Clique une photo pour l'inclure ou l'exclure. Les photos cochées passent dans un ordre aléatoire.
+        </p>
+        <div className="flex gap-2 text-sm">
+          <button onClick={() => save({ ...bg, useDefaults: true, excluded: [] })} className="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">Tout sélectionner</button>
+          <button onClick={() => save({ ...bg, useDefaults: true, excluded: allPhotos(bg).map((p) => p.url) })} className="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300">Tout désélectionner</button>
+        </div>
         <div className="flex flex-wrap items-center gap-6 text-sm">
           <label className="flex items-center gap-2">
             Transparence du voile
@@ -238,18 +241,37 @@ export default function Parametres() {
         </div>
 
         <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-          {(bg.useDefaults ? DEFAULT_PHOTOS : []).map((url) => (
-            <img key={url} src={url} alt="" className="h-20 w-full object-cover rounded" />
-          ))}
-          {(bg.photos || []).map((p) => (
-            <div key={p.url} className="relative group">
-              <img src={p.url} alt={p.name} className="h-20 w-full object-cover rounded ring-2 ring-blue-300" />
-              <button onClick={() => save({ ...bg, photos: bg.photos.filter((x) => x.url !== p.url) })}
-                className="absolute top-1 right-1 bg-white/90 rounded px-1 text-xs text-red-600 opacity-0 group-hover:opacity-100">
-                retirer
-              </button>
-            </div>
-          ))}
+          {allPhotos(bg).map((p) => {
+            const excluded = new Set([...(bg.excluded || []), ...(bg.useDefaults === false ? DEFAULT_PHOTOS : [])]);
+            const on = !excluded.has(p.url);
+            const toggle = () => {
+              const next = new Set(excluded);
+              on ? next.add(p.url) : next.delete(p.url);
+              save({ ...bg, useDefaults: true, excluded: [...next] });
+            };
+            return (
+              <div key={p.url} className="relative group">
+                <button onClick={toggle} title={on ? "Incluse : clique pour l'exclure" : "Exclue : clique pour l'inclure"} className="block w-full">
+                  <img src={p.url} alt={p.name} onError={(e) => (e.currentTarget.style.visibility = "hidden")}
+                    className={`h-20 w-full object-cover rounded ${on ? "ring-2 ring-green-600" : "opacity-30 grayscale"}`} />
+                  <span className={`absolute top-1 left-1 text-xs rounded px-1 ${on ? "bg-green-600 text-white" : "bg-white/90 text-slate-600"}`}>{on ? "✓" : "—"}</span>
+                </button>
+                {!p.builtin && (
+                  <button
+                    onClick={async () => {
+                      if (!confirm("Supprimer définitivement cette photo ?")) return;
+                      const id = (p.url.match(/\/api\/bg\/(\d+)/) || [])[1];
+                      if (id) await api(`/api/bg?id=${id}`, { method: "DELETE" }).catch(() => {});
+                      save({ ...bg, photos: bg.photos.filter((x) => x.url !== p.url), excluded: (bg.excluded || []).filter((u) => u !== p.url) });
+                    }}
+                    className="absolute top-1 right-1 bg-white/90 rounded px-1 text-xs text-red-600 opacity-0 group-hover:opacity-100"
+                  >
+                    supprimer
+                  </button>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
     </main>

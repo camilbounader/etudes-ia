@@ -35,9 +35,12 @@ export default function Background() {
   useEffect(() => {
     if (list.length < 2) return;
     const t = setInterval(() => {
+      // photo suivante au hasard (jamais la même deux fois de suite)
       setIdx((i) => {
         setPrev(i);
-        return (i + 1) % list.length;
+        let n = Math.floor(Math.random() * list.length);
+        if (n === i) n = (n + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length;
+        return n;
       });
     }, Math.max(20, Number(cfg.interval) || 90) * 1000);
     return () => clearInterval(t);
