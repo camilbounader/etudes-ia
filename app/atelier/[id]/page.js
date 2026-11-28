@@ -788,9 +788,28 @@ export default function AtelierPage() {
                 disabled={!!busy}
                 className="px-3 py-1.5 rounded bg-slate-900 text-white text-sm disabled:opacity-50"
               >
-                {busy === "check" ? "Vérification (1 à 3 min)…" : a.text_check ? "Vérifier à nouveau" : "Vérifier"}
+                {busy === "check" ? "Vérification (1 à 3 min)…" : a.text_check ? "Vérifier les parties de l'appli à nouveau" : "Vérifier les parties de l'appli"}
               </button>
+              <label className="px-3 py-1.5 rounded bg-slate-200 hover:bg-slate-300 text-sm cursor-pointer" title="Ta version modifiée dans Word ou Google Docs">
+                Vérifier ma version extérieure (Word, PDF)
+                <input type="file" accept=".docx,.pdf,.txt,.md" className="hidden" disabled={!!busy} onChange={async (e) => {
+                  const f = e.target.files[0];
+                  e.target.value = "";
+                  if (!f) return;
+                  setBusy("check");
+                  try {
+                    const { fileToText } = await import("@/lib/fileText");
+                    const text = await fileToText(f, () => {});
+                    const r = await api("/api/check", { method: "POST", body: { text, assignmentId: Number(id) } });
+                    setAssignment({ text_check: { ...r.report, source: f.name } });
+                  } catch (err) {
+                    alert(err.message);
+                  }
+                  setBusy("");
+                }} />
+              </label>
             </div>
+            {a.text_check?.source && <p className="text-xs text-slate-500">Rapport sur le fichier « {a.text_check.source} ».</p>}
             {a.text_check && <CheckReport report={a.text_check} />}
           </div>
           <h3 className="font-medium text-sm pt-2">Corriger les parties</h3>
