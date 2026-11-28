@@ -11,7 +11,12 @@ export async function GET(request, { params }) {
   const denied = await guard();
   if (denied) return denied;
   const { id } = await params;
-  const docs = await q(`select * from documents where id = $1`, [Number(id)]);
+  const docs = await q(
+    `select d.*, ch.title as chapter_title, m.id as module_id, m.title as module_title, co.id as course_id, co.code as course_code, co.title as course_title
+       from documents d left join chapters ch on ch.id = d.chapter_id left join modules m on m.id = ch.module_id left join courses co on co.id = m.course_id
+      where d.id = $1`,
+    [Number(id)]
+  );
   if (!docs.length) return Response.json({ error: "Introuvable" }, { status: 404 });
   const pages = await q(
     `select pdf_page, printed_page, left(text, 160) as preview from pages where document_id = $1 order by pdf_page`,
@@ -54,6 +59,29 @@ export async function PATCH(request, { params }) {
       [JSON.stringify(metadata), intext, reference, metadata.title || "", docId]
     );
     return Response.json({ ok: true, intext, reference });
+  }
+
+  // Annuler la dernière modification de référence (auteur, type, référence, titre)
+  if (b.undo) {
+    const cur = (await q(`select metadata from documents where id = $1`, [docId]))[0];
+    const hist = Array.isArray(cur?.metadata?.history) ? [...cur.metadata.history] : [];
+    const last = hist.pop();
+    if (!last) return Response.json({ error: "Rien à annuler" }, { status: 400 });
+    await q(
+      `update documents set intext = $1, reference = $2, kind = $3, title = $4, metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{history}', $5::jsonb) where id = $6`,
+      [last.intext, last.reference, last.kind, last.title, JSON.stringify(hist), docId]
+    );
+    return Response.json({ ok: true, restored: last });
+  }
+
+  // Avant toute modification à la main : on garde l'état précédent (pour « annuler »)
+  if (["intext", "reference", "kind", "title"].some((f) => b[f] !== undefined)) {
+    const cur = (await q(`select intext, reference, kind, title, metadata from documents where id = $1`, [docId]))[0];
+    if (cur) {
+      const hist = Array.isArray(cur.metadata?.history) ? cur.metadata.history : [];
+      const entry = { intext: cur.intext, reference: cur.reference, kind: cur.kind, title: cur.title, at: new Date().toISOString() };
+      await q(`update documents set metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{history}', $1::jsonb) where id = $2`, [JSON.stringify([...hist, entry].slice(-15)), docId]);
+    }
   }
 
   // Une référence saisie ou validée à la main n'est plus signalée dans le Bilan

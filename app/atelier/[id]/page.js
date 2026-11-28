@@ -778,8 +778,8 @@ export default function AtelierPage() {
                   if (!text.trim()) return alert("Aucune partie rédigée pour l'instant.");
                   setBusy("check");
                   try {
-                    const r = await api("/api/check", { method: "POST", body: { text, assignmentId: Number(id) } });
-                    setAssignment({ text_check: r.report });
+                    const r = await api("/api/checks", { method: "POST", body: { title: `${a.title} — parties de l'appli`, text, source: "parties de l'Atelier", assignmentId: Number(id) } });
+                    setAssignment({ text_check: { ...r.report, checkId: r.id, source: "parties de l'Atelier" } });
                   } catch (e) {
                     alert(e.message);
                   }
@@ -800,8 +800,8 @@ export default function AtelierPage() {
                   try {
                     const { fileToText } = await import("@/lib/fileText");
                     const text = await fileToText(f, () => {});
-                    const r = await api("/api/check", { method: "POST", body: { text, assignmentId: Number(id) } });
-                    setAssignment({ text_check: { ...r.report, source: f.name } });
+                    const r = await api("/api/checks", { method: "POST", body: { title: `${a.title} — ${f.name}`, text, source: f.name, assignmentId: Number(id) } });
+                    setAssignment({ text_check: { ...r.report, checkId: r.id, source: f.name } });
                   } catch (err) {
                     alert(err.message);
                   }
@@ -809,7 +809,12 @@ export default function AtelierPage() {
                 }} />
               </label>
             </div>
-            {a.text_check?.source && <p className="text-xs text-slate-500">Rapport sur le fichier « {a.text_check.source} ».</p>}
+            {a.text_check?.source && (
+              <p className="text-xs text-slate-500">
+                Rapport sur : {a.text_check.source}.{" "}
+                {a.text_check.checkId && <Link href={`/verifier/${a.text_check.checkId}`} className="text-blue-700 underline">Ouvrir la vérification (corriger les sources, relancer, discuter)</Link>}
+              </p>
+            )}
             {a.text_check && <CheckReport report={a.text_check} />}
           </div>
           <h3 className="font-medium text-sm pt-2">Corriger les parties</h3>
