@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { THEMES, applyTheme } from "@/lib/theme";
+import { THEMES, applyTheme, WIDTHS, applyWidth } from "@/lib/theme";
 
 const LINKS = [
   ["/", "Accueil"],
@@ -39,6 +39,23 @@ export default function Header() {
     const t = setInterval(() => { try { applyTheme(localStorage.getItem("theme") || "light"); } catch {} }, 60000);
     return () => clearInterval(t);
   }, []);
+  const [width, setWidth] = useState("normal");
+  useEffect(() => {
+    let w = "normal";
+    try { w = localStorage.getItem("width") || "normal"; } catch {}
+    setWidth(w);
+    applyWidth(w);
+    const onW = (e) => setWidth(e.detail);
+    window.addEventListener("width-change", onW);
+    return () => window.removeEventListener("width-change", onW);
+  }, []);
+  function nextWidth() {
+    const i = WIDTHS.findIndex(([k]) => k === width);
+    const w = WIDTHS[(i + 1) % WIDTHS.length][0];
+    setWidth(w);
+    try { localStorage.setItem("width", w); } catch {}
+    applyWidth(w);
+  }
   function nextTheme() {
     const i = THEMES.findIndex(([k]) => k === theme);
     const c = THEMES[(i + 1) % THEMES.length][0];
@@ -70,8 +87,12 @@ export default function Header() {
             Hors ligne
           </span>
         )}
-        <button onClick={nextTheme} title="Changer l'affichage (clair, sombre, nuit, auto 20 h–7 h)"
+        <button onClick={nextWidth} title={`Largeur des pages : ${WIDTHS.find(([k]) => k === width)?.[1]} (clique pour changer)`}
           className={`${offline ? "" : "ml-auto "}shrink-0 text-sm px-2 py-1 rounded text-slate-700 hover:bg-slate-100`}>
+          ↔ {WIDTHS.find(([k]) => k === width)?.[1]}
+        </button>
+        <button onClick={nextTheme} title="Changer l'affichage (clair, sombre, nuit, auto 20 h–7 h)"
+          className="shrink-0 text-sm px-2 py-1 rounded text-slate-700 hover:bg-slate-100">
           {THEMES.find(([k]) => k === theme)?.[1] || "☀️ Clair"}
         </button>
       </div>

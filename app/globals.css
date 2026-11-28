@@ -65,3 +65,16 @@ html.dark img.invert-dark { filter: invert(0.9) hue-rotate(180deg); }
   .bg-white { background: white !important; }
   html.dark body { color: black; }
 }
+
+/* ---------- Largeur des pages (réglable : en-tête ↔ ou Paramètres) ---------- */
+html[data-width="large"] main.max-w-2xl, html[data-width="large"] main.max-w-3xl, html[data-width="large"] main.max-w-4xl,
+html[data-width="large"] main.max-w-5xl { max-width: 72rem; }
+html[data-width="xlarge"] main.max-w-2xl, html[data-width="xlarge"] main.max-w-3xl, html[data-width="xlarge"] main.max-w-4xl,
+html[data-width="xlarge"] main.max-w-5xl, html[data-width="xlarge"] main.max-w-6xl { max-width: 90rem; }
+html[data-width="full"] main.max-w-2xl, html[data-width="full"] main.max-w-3xl, html[data-width="full"] main.max-w-4xl,
+html[data-width="full"] main.max-w-5xl, html[data-width="full"] main.max-w-6xl { max-width: none; padding-left: 1rem; padding-right: 1rem; }
+html[data-width="full"] header > div, html[data-width="xlarge"] header > div { max-width: none; }
+
+/* barres de saisie collées en bas : opaques (sinon le texte passe dessous) */
+.sticky.bottom-0.bg-slate-50 { background-color: rgb(248 250 252 / 0.97); }
+html.dark .sticky.bottom-0.bg-slate-50 { background-color: rgb(var(--card) / 0.98); }
