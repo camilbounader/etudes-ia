@@ -9,7 +9,7 @@ import MicButton from "@/components/MicButton";
 import AutoText from "@/components/AutoText";
 import SafeBoundary from "@/components/SafeBoundary";
 import CheckReport from "@/components/CheckReport";
-import { runChecks, wordsExcludingCitations } from "@/lib/checks";
+import { runChecks, wordsExcludingCitations, wordsAll, stripNotes, countNotes, NOTE_RE } from "@/lib/checks";
 import { segmentsToMarked } from "@/lib/marked";
 import { AI_LEVELS, AI_DECLARATIONS } from "@/lib/atelierText";
 import { extractCitations, matchDocument } from "@/lib/citeParse";
@@ -19,8 +19,8 @@ import { fileToText, FILE_ACCEPT } from "@/lib/fileText";
 
 const STEPS = ["Sujet", "Questions et discussion", "Mes matériaux", "Littérature hors pensum", "Plan", "Rédaction", "Relecture", "Export Word / Docs"];
 
-function Checks({ text, target }) {
-  const list = useMemo(() => (text?.trim() ? runChecks(text, { target }) : []), [text, target]);
+function Checks({ text, target, countCitations = true }) {
+  const list = useMemo(() => (text?.trim() ? runChecks(text, { target, countCitations }) : []), [text, target, countCitations]);
   return (
     <ul className="text-xs space-y-0.5">
       {list.map((c, i) => (
@@ -318,8 +318,36 @@ function Literature({ id, a, setAssignment }) {
   );
 }
 
+// Aperçu d'une partie : *italique*, **gras**, notes pour toi surlignées
+function Preview({ text }) {
+  const parts = [];
+  let last = 0;
+  const src = String(text || "");
+  for (const m of src.matchAll(NOTE_RE)) {
+    if (m.index > last) parts.push({ t: src.slice(last, m.index) });
+    parts.push({ t: m[0], note: true });
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) parts.push({ t: src.slice(last) });
+  const inline = (t, k) =>
+    t.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).map((x, i) =>
+      /^\*\*[^*]+\*\*$/.test(x) ? <strong key={`${k}-${i}`}>{x.slice(2, -2)}</strong> : /^\*[^*]+\*$/.test(x) ? <em key={`${k}-${i}`}>{x.slice(1, -1)}</em> : <span key={`${k}-${i}`}>{x}</span>
+    );
+  return (
+    <div className="border rounded p-3 bg-white text-sm leading-relaxed whitespace-pre-wrap" style={{ fontFamily: "'Times New Roman', serif", fontSize: 15 }}>
+      {parts.map((p, i) =>
+        p.note ? (
+          <mark key={i} className="bg-amber-200 text-amber-900 rounded px-1 not-italic" title="Note pour toi : retirée à l'export">{p.t}</mark>
+        ) : (
+          <span key={i}>{inline(p.t, i)}</span>
+        )
+      )}
+    </div>
+  );
+}
+
 // ---------- Une partie : version française, version anglaise, modèle, critique ----------
-function SectionCard({ s, index, onSaved, defaultOpen }) {
+function SectionCard({ s, index, onSaved, defaultOpen, countCitations = true }) {
   const [en, setEn] = useState(s.my_text || "");
   const [fr, setFr] = useState(s.text_fr || "");
   const [tab, setTab] = useState(s.text_fr && !s.my_text ? "fr" : "en");
@@ -329,6 +357,25 @@ function SectionCard({ s, index, onSaved, defaultOpen }) {
   const [critique, setCritique] = useState(s.critique);
   const [show, setShow] = useState(null);
   const [open, setOpen] = useState(defaultOpen);
+  const [preview, setPreview] = useState(false);
+  const ta = useRef(null);
+  // entoure la sélection (italique) ou insère une note pour toi au curseur
+  function wrap(before, after = before, placeholder = "") {
+    const el = ta.current;
+    const cur = tab === "fr" ? fr : en;
+    const a0 = el ? el.selectionStart : cur.length;
+    const b0 = el ? el.selectionEnd : cur.length;
+    const sel = cur.slice(a0, b0) || placeholder;
+    const next = cur.slice(0, a0) + before + sel + after + cur.slice(b0);
+    tab === "fr" ? setFr(next) : setEn(next);
+    setDirty(true);
+    setTimeout(() => {
+      if (!el) return;
+      el.focus();
+      el.selectionStart = a0 + before.length;
+      el.selectionEnd = a0 + before.length + sel.length;
+    }, 0);
+  }
 
   async function save(next = {}) {
     const body = { my_text: next.en ?? en, text_fr: next.fr ?? fr };
@@ -364,8 +411,9 @@ function SectionCard({ s, index, onSaved, defaultOpen }) {
     await save(target === "fr" ? { fr: text } : { en: text });
   }
 
-  const words = wordsExcludingCitations(en);
-  const wordsFr = wordsExcludingCitations(fr);
+  const count = (t) => (countCitations ? wordsAll(t) : wordsExcludingCitations(t));
+  const words = count(en);
+  const wordsFr = count(fr);
   const current = tab === "fr" ? fr : en;
 
   return (
@@ -417,15 +465,24 @@ function SectionCard({ s, index, onSaved, defaultOpen }) {
               <button onClick={() => setTab("fr")} className={`text-sm px-3 py-1 rounded-t ${tab === "fr" ? "bg-[#003349] text-white" : "bg-slate-100"}`}>Version française (facultative)</button>
               <button onClick={() => setTab("en")} className={`text-sm px-3 py-1 rounded-t ${tab === "en" ? "bg-[#003349] text-white" : "bg-slate-100"}`}>Version anglaise (finale)</button>
             </div>
-            <AutoText value={current} min={10} max={60} label={`${index + 1}. ${s.title} — version ${tab === "fr" ? "française" : "anglaise"}`}
+            <div className="flex flex-wrap gap-1 mb-1 text-xs">
+              <button type="button" onClick={() => wrap("*")} title="Italique : entoure la sélection de *…* (devient de l'italique dans le Word)" className="px-2 py-0.5 rounded bg-white border italic">I</button>
+              <button type="button" onClick={() => wrap("**")} title="Gras : **…**" className="px-2 py-0.5 rounded bg-white border font-bold">G</button>
+              <button type="button" onClick={() => wrap("[[", "]]", "note pour moi")} title="Note pour toi : [[…]] (surlignée, jamais exportée ni comptée)" className="px-2 py-0.5 rounded bg-amber-100 border">+ note pour moi</button>
+              <button type="button" onClick={() => setPreview(!preview)} className={`px-2 py-0.5 rounded border ${preview ? "bg-[#003349] text-white" : "bg-white"}`}>{preview ? "Revenir à l'édition" : "Aperçu"}</button>
+              {countNotes(current) > 0 && <span className="text-amber-700 self-center">{countNotes(current)} note(s) pour toi</span>}
+            </div>
+            {preview ? <Preview text={current} /> : (
+            <AutoText textareaRef={ta} value={current} min={10} max={60} label={`${index + 1}. ${s.title} — version ${tab === "fr" ? "française" : "anglaise"}`}
               onChange={(e) => { tab === "fr" ? setFr(e.target.value) : setEn(e.target.value); setDirty(true); }}
               onBlur={() => dirty && save()}
               placeholder={tab === "fr" ? "Rédige d'abord en français si tu préfères, puis « Traduire ma version FR → EN »." : "Ta version finale en anglais, avec tes citations (Auteur, année, p. X). C'est elle qui part dans le Word."} />
+            )}
             <div className="flex gap-3 items-center text-xs">
               <span className={dirty ? "text-amber-600" : "text-slate-400"}>{dirty ? "modifiée" : "enregistrée"}</span>
               {dirty && <button onClick={() => save()} className="px-2 py-0.5 rounded bg-slate-900 text-white">Enregistrer</button>}
             </div>
-            <Checks text={current} target={s.words} />
+            <Checks text={current} target={s.words} countCitations={countCitations} />
           </div>
         </div>
       )}
@@ -436,7 +493,7 @@ function SectionCard({ s, index, onSaved, defaultOpen }) {
 // ---------- Version finale (Word et Google Docs) ----------
 function finalParts(sections, lang) {
   return sections.map((s) => {
-    const mine = (lang === "fr" ? s.text_fr : s.my_text) || "";
+    const mine = stripNotes((lang === "fr" ? s.text_fr : s.my_text) || "");
     if (mine.trim()) return { title: s.title, text: mine.trim(), from: "ta version" };
     if (s.model && (s.model.lang || "en") === lang) return { title: s.title, text: plainOf(s.model), from: "le modèle (non retravaillé)" };
     return { title: s.title, text: "", from: "vide" };
@@ -502,7 +559,8 @@ export default function AtelierPage() {
     setStep(5);
   }
   const setRule = (k, v) => patch({ rules: { ...rules, [k]: v } });
-  const totalWords = d.sections.reduce((n, s) => n + wordsExcludingCitations(s.my_text || ""), 0);
+  const countWords = (t) => (rules.count_citations !== false ? wordsAll(t) : wordsExcludingCitations(t));
+  const totalWords = d.sections.reduce((n, s) => n + countWords(s.my_text || ""), 0);
   const onSectionSaved = (sid, body) => setD((x) => ({ ...x, sections: x.sections.map((y) => (y.id === sid ? { ...y, ...body } : y)) }));
   const parts = finalParts(d.sections, lang);
 
@@ -525,7 +583,14 @@ export default function AtelierPage() {
   async function downloadWord() {
     const { Document, Packer, Paragraph, TextRun, HeadingLevel, AlignmentType, LineRuleType } = await import("docx");
     const font = "Times New Roman";
-    const body = (t) => new Paragraph({ children: [new TextRun({ text: t, font, size: 24 })], spacing: { after: 160, line: 360, lineRule: LineRuleType.AUTO } });
+    // *italique* et **gras** -> mise en forme Word
+    const runsOf = (t) =>
+      t.split(/(\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g).filter(Boolean).map((x) =>
+        /^\*\*[^*]+\*\*$/.test(x) ? new TextRun({ text: x.slice(2, -2), font, size: 24, bold: true })
+        : /^\*[^*]+\*$/.test(x) ? new TextRun({ text: x.slice(1, -1), font, size: 24, italics: true })
+        : new TextRun({ text: x, font, size: 24 })
+      );
+    const body = (t) => new Paragraph({ children: runsOf(t), spacing: { after: 160, line: 360, lineRule: LineRuleType.AUTO } });
     const h = (t) => new Paragraph({ heading: HeadingLevel.HEADING_2, spacing: { before: 240, after: 120 }, children: [new TextRun({ text: t, font, size: 26, bold: true, color: "000000" })] });
     const children = [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 }, children: [new TextRun({ text: a.title, font, size: 32, bold: true })] })];
     for (const p of parts) {
@@ -557,7 +622,8 @@ export default function AtelierPage() {
       let html = `<html><head><meta charset="utf-8"></head><body ${style}><h1 style="text-align:center">${esc(a.title)}</h1>`;
       for (const p of parts) {
         if (withHeadings) html += `<h2>${esc(p.title)}</h2>`;
-        html += (p.text || "[Partie non rédigée]").split(/\n\s*\n/).map((x) => `<p ${style}>${esc(x.replace(/\n/g, " "))}</p>`).join("");
+        const fmt = (x) => esc(x).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\*([^*\s][^*]*)\*/g, "<i>$1</i>");
+        html += (p.text || "[Partie non rédigée]").split(/\n\s*\n/).map((x) => `<p ${style}>${fmt(x.replace(/\n/g, " "))}</p>`).join("");
       }
       html += `<h2>${refTitle}</h2>` + refs.map((r) => `<p ${style}>${esc(r)}</p>`).join("") + unknown.map((u) => `<p>[À COMPLÉTER : référence pour « ${esc(u)} »]</p>`).join("");
       if (declaration.trim()) html += `<h2>${declTitle}</h2>` + declaration.split("\n").map((l) => `<p ${style}>${esc(l)}</p>`).join("");
@@ -597,7 +663,7 @@ export default function AtelierPage() {
           </button>
         ))}
         <span className="ml-auto text-sm text-slate-600 self-center">
-          {totalWords} mots (version anglaise){rules.words_target ? ` / ${rules.words_target}` : ""}
+          {totalWords} mots (version anglaise, {rules.count_citations !== false ? "citations comprises, comme Word" : "hors citations"}){rules.words_target ? ` / ${rules.words_target}` : ""}
         </span>
       </div>
 
@@ -643,6 +709,9 @@ export default function AtelierPage() {
               <select value={rules.ai_used || ""} onChange={(e) => { setRule("ai_used", Number(e.target.value) || null); setDeclaration(AI_DECLARATIONS[e.target.value] || ""); }} className="border rounded px-2 py-1 w-full">
                 <option value="">à choisir</option>{[1, 2, 3, 4].map((n) => <option key={n} value={n} disabled={rules.ai_level && n > rules.ai_level}>{n}</option>)}
               </select>
+            </label>
+            <label className="flex items-center gap-2 mt-5" title="La plupart des examens UiT ne retirent que la table des matières et la liste de références : les citations dans le texte comptent.">
+              <input type="checkbox" checked={rules.count_citations !== false} onChange={(e) => setRule("count_citations", e.target.checked)} /> Les citations comptent dans les mots
             </label>
             <label className="flex items-center gap-2 mt-5"><input type="checkbox" checked={!!rules.page_numbers_required} onChange={(e) => setRule("page_numbers_required", e.target.checked)} /> Page dans chaque citation</label>
             <label className="sm:col-span-3">Périmètre de cet atelier, si le sujet contient plusieurs questions (ex. « Question 1, Topic A uniquement »)
@@ -742,7 +811,7 @@ export default function AtelierPage() {
             </p>
           )}
           {d.sections.map((s, i) => (
-            <SectionCard key={s.id} s={s} index={i} defaultOpen={i === 0} onSaved={onSectionSaved} />
+            <SectionCard key={s.id} s={s} index={i} defaultOpen={i === 0} onSaved={onSectionSaved} countCitations={rules.count_citations !== false} />
           ))}
         </section>
       )}
@@ -819,7 +888,7 @@ export default function AtelierPage() {
           </div>
           <h3 className="font-medium text-sm pt-2">Corriger les parties</h3>
           {d.sections.map((s, i) => (
-            <SectionCard key={`r${s.id}`} s={s} index={i} defaultOpen={false} onSaved={onSectionSaved} />
+            <SectionCard key={`r${s.id}`} s={s} index={i} defaultOpen={false} onSaved={onSectionSaved} countCitations={rules.count_citations !== false} />
           ))}
         </section>
       )}
@@ -849,10 +918,13 @@ export default function AtelierPage() {
           <ul className="text-sm space-y-0.5">
             {parts.map((p, i) => (
               <li key={i} className={p.from === "ta version" ? "text-green-700" : p.from === "vide" ? "text-red-700" : "text-amber-700"}>
-                {p.from === "ta version" ? "✓" : "⚠"} {i + 1}. {p.title} : {p.from}{p.text ? ` (${wordsExcludingCitations(p.text)} mots)` : ""}
+                {p.from === "ta version" ? "✓" : "⚠"} {i + 1}. {p.title} : {p.from}{p.text ? ` (${countWords(p.text)} mots)` : ""}
               </li>
             ))}
           </ul>
+          {d.sections.some((x) => countNotes(lang === "fr" ? x.text_fr : x.my_text)) && (
+            <p className="text-sm text-amber-700">Des notes pour toi restent dans le texte : elles sont retirées automatiquement du document exporté.</p>
+          )}
           {parts.some((p) => p.from.startsWith("le modèle")) && rules.ai_level && rules.ai_level <= 2 && (
             <p className="text-sm text-red-700">Attention : au niveau {rules.ai_level}, rendre un texte rédigé par l'IA n'est pas permis. Réécris ces parties.</p>
           )}

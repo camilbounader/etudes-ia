@@ -7,7 +7,7 @@ import { diversify, toDocumentBlock, renderAnswer } from "@/lib/chat";
 import { loadAssignment, scopeOf, rulesText, materialsText, chatText, literatureText } from "@/lib/atelier";
 import { PERSONAL_EXAMPLES_RULE } from "@/lib/profile";
 import { PROFILE, STYLE_CHARTER, EXAMINER_FEEDBACK } from "@/lib/writingRules";
-import { runChecks, wordsExcludingCitations } from "@/lib/checks";
+import { runChecks, wordsExcludingCitations, wordsAll, stripNotes } from "@/lib/checks";
 import { extractCitations, matchDocument } from "@/lib/citeParse";
 
 export const maxDuration = 300;
@@ -112,8 +112,8 @@ Available course readings:\n${docList}`,
       const full = sections.map((s) => `${s.title}\n\n${s.my_text || ""}`).join("\n\n");
       if (!sections.some((s) => s.my_text?.trim())) return Response.json({ error: "Aucune partie rédigée par toi pour l'instant." }, { status: 400 });
       // contrôles formels
-      const texts = sections.map((s) => s.my_text || "").join("\n\n");
-      const words = wordsExcludingCitations(texts);
+      const texts = sections.map((s) => stripNotes(s.my_text || "")).join("\n\n");
+      const words = a.rules?.count_citations === false ? wordsExcludingCitations(texts) : wordsAll(texts);
       const cites = extractCitations(texts);
       const matched = new Map();
       const unmatched = [];
@@ -126,7 +126,7 @@ Available course readings:\n${docList}`,
       }
       const r = a.rules || {};
       const report = [
-        { ok: !r.words_target || (words >= (r.words_min || r.words_target * 0.9) && words <= (r.words_max || r.words_target * 1.1)), label: `${words} mots hors citations${r.words_target ? ` (cible ${r.words_target}${r.words_min ? `, ${r.words_min}–${r.words_max}` : ""})` : ""}` },
+        { ok: !r.words_target || (words >= (r.words_min || r.words_target * 0.9) && words <= (r.words_max || r.words_target * 1.1)), label: `${words} mots ${a.rules?.count_citations === false ? "hors citations" : "citations comprises"}${r.words_target ? ` (cible ${r.words_target}${r.words_min ? `, ${r.words_min}–${r.words_max}` : ""})` : ""}` },
         { ok: !r.min_readings || matched.size >= r.min_readings, label: `${matched.size} lecture(s) du cours citée(s)${r.min_readings ? ` (minimum ${r.min_readings})` : ""} : ${[...matched.values()].map((d) => d.intext).join(" ; ") || "aucune"}` },
         { ok: !r.page_numbers_required || noPage.length === 0, label: noPage.length ? `${noPage.length} citation(s) sans numéro de page : ${noPage.slice(0, 8).join(" ; ")}` : "Toutes les citations ont une page" },
         { ok: unmatched.length === 0, label: unmatched.length ? `${unmatched.length} citation(s) hors corpus à vérifier (référence à ajouter à la main) : ${[...new Set(unmatched)].slice(0, 8).join(" ; ")}` : "Toutes les citations correspondent au corpus" },

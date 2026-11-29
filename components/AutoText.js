@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 
 // Zone de texte qui grandit avec son contenu, avec un bouton « Agrandir »
 // qui l'ouvre en plein écran (pour rédiger confortablement).
-export default function AutoText({ value, onChange, onBlur, onKeyDown, min = 4, max = 40, className = "", label = "", expandable = true, ...rest }) {
+export default function AutoText({ value, onChange, onBlur, onKeyDown, textareaRef, min = 4, max = 40, className = "", label = "", expandable = true, ...rest }) {
   const [full, setFull] = useState(false);
   const lines = String(value || "").split("\n").reduce((n, l) => n + 1 + Math.floor(l.length / 95), 0);
 
@@ -26,7 +26,7 @@ export default function AutoText({ value, onChange, onBlur, onKeyDown, min = 4, 
 
   return (
     <div className="relative w-full">
-      <textarea value={value} onChange={onChange} onBlur={onBlur} onKeyDown={onKeyDown} rows={Math.max(min, Math.min(max, lines + 1))}
+      <textarea ref={textareaRef} value={value} onChange={onChange} onBlur={onBlur} onKeyDown={onKeyDown} rows={Math.max(min, Math.min(max, lines + 1))}
         className={`w-full border rounded p-2 text-sm bg-white ${expandable ? "pr-9" : ""} ${className}`} {...rest} />
       {expandable && (
         <button type="button" onClick={() => setFull(true)} title="Agrandir (plein écran)"
