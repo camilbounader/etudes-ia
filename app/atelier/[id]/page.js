@@ -9,6 +9,7 @@ import MicButton from "@/components/MicButton";
 import AutoText from "@/components/AutoText";
 import SafeBoundary from "@/components/SafeBoundary";
 import CheckReport from "@/components/CheckReport";
+import TextTools from "@/components/TextTools";
 import { runChecks, wordsExcludingCitations, wordsAll, stripNotes, countNotes, NOTE_RE } from "@/lib/checks";
 import { segmentsToMarked } from "@/lib/marked";
 import { AI_LEVELS, AI_DECLARATIONS } from "@/lib/atelierText";
@@ -215,7 +216,9 @@ function Discussion({ id, a, setAssignment }) {
           ) : (
             <div key={i} className="mr-6 bg-white border rounded-xl px-4 py-3">
               <SafeBoundary where="atelier : réponse" fallback={<div className="whitespace-pre-wrap text-sm">{m.content}</div>}>
-                <Answer message={{ content: m.content, citations: { segments: m.segments } }} />
+                <TextTools getText={() => m.content}>
+                  <Answer message={{ content: m.content, citations: { segments: m.segments } }} />
+                </TextTools>
               </SafeBoundary>
               <div className="flex flex-wrap gap-2 mt-2">
                 <button onClick={() => navigator.clipboard?.writeText(plainOf({ segments: m.segments }))} className="text-xs px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200">Copier</button>
@@ -447,8 +450,10 @@ function SectionCard({ s, index, onSaved, defaultOpen, countCitations = true }) 
           {show === "model" && model && (
             <div className="border rounded p-3 bg-slate-50 space-y-2">
               <p className="text-xs text-slate-500">Modèle {model.lang === "fr" ? "en français" : "en anglais"} : une base pour t'inspirer. Les « [À TOI : …] » sont à remplir avec ton expérience.</p>
-              <Answer message={{ citations: model }} />
-              <Checks text={segmentsToMarked(model.segments).full} target={s.words} />
+              <TextTools getText={() => plainOf(model)}>
+                <Answer message={{ citations: model }} />
+              </TextTools>
+              <Checks text={segmentsToMarked(model.segments).full} target={s.words} countCitations={countCitations} />
               <div className="flex gap-2">
                 <button onClick={useModel} className="text-xs px-2 py-1 rounded bg-slate-900 text-white">Reprendre dans ma version {model.lang === "fr" ? "française" : "anglaise"}</button>
                 <button onClick={() => navigator.clipboard?.writeText(plainOf(model))} className="text-xs px-2 py-1 rounded bg-white border">Copier (avec références)</button>
@@ -457,7 +462,9 @@ function SectionCard({ s, index, onSaved, defaultOpen, countCitations = true }) 
           )}
           {show === "critique" && critique && (
             <div className="border rounded p-3 bg-amber-50">
-              <Answer message={{ citations: critique }} />
+              <TextTools getText={() => plainOf(critique)}>
+                <Answer message={{ citations: critique }} />
+              </TextTools>
             </div>
           )}
           <div>

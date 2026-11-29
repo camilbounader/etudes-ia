@@ -9,6 +9,7 @@ import MicButton from "@/components/MicButton";
 import ExportButtons from "@/components/ExportButtons";
 import AutoText from "@/components/AutoText";
 import SafeBoundary from "@/components/SafeBoundary";
+import TextTools from "@/components/TextTools";
 import { fileToText, FILE_ACCEPT } from "@/lib/fileText";
 import { speak, stopSpeaking } from "@/lib/speech";
 
@@ -159,7 +160,9 @@ export default function ChatPage() {
           ) : (
             <div key={m.id} className="mr-6 bg-white border rounded-xl px-4 py-3">
               <SafeBoundary where="chat : réponse" fallback={<div className="whitespace-pre-wrap">{m.content}</div>}>
-                <Answer message={m} />
+                <TextTools getText={() => m.content}>
+                  <Answer message={m} />
+                </TextTools>
               </SafeBoundary>
               <div className="mt-2 flex flex-wrap gap-2">
               <button
