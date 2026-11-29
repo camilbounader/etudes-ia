@@ -8,6 +8,7 @@ import { THEMES, applyTheme, WIDTHS, applyWidth } from "@/lib/theme";
 const LINKS = [
   ["/", "Accueil"],
   ["/bilan", "Bilan"],
+  ["/references", "Références"],
   ["/ateliers", "Atelier"],
   ["/canvas", "Canvas"],
   ["/bulk", "Import"],

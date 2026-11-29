@@ -3,6 +3,7 @@ import { driveIdOf, deleteFile } from "@/lib/fileStore";
 import { guard } from "@/lib/auth";
 import { q } from "@/lib/db";
 import { detectMetadata } from "@/lib/metadata";
+import { harvardInText, harvardReference } from "@/lib/harvard";
 
 export const maxDuration = 60;
 
@@ -54,11 +55,22 @@ export async function PATCH(request, { params }) {
     const firstPagesText = pages.slice(0, 3).map((p) => p.text).join("\n\n");
     const { metadata, intext, reference } = await detectMetadata({ title: doc?.title || "", printedRange, firstPagesText });
     if (metadata.error) return Response.json({ error: metadata.error }, { status: 500 });
+    // l'état précédent reste dans l'historique (bouton « annuler »)
+    const cur = (await q(`select intext, reference, kind, title, metadata from documents where id = $1`, [docId]))[0] || {};
+    const hist = Array.isArray(cur.metadata?.history) ? cur.metadata.history : [];
+    const { history: _h, ...prevMeta } = cur.metadata || {};
+    const history = [...hist, { intext: cur.intext, reference: cur.reference, kind: cur.kind, title: cur.title, metadata: prevMeta, at: new Date().toISOString() }].slice(-15);
     await q(
       `update documents set metadata = $1, intext = $2, reference = $3, title = coalesce(nullif($4, ''), title) where id = $5`,
-      [JSON.stringify(metadata), intext, reference, metadata.title || "", docId]
+      [JSON.stringify({ ...metadata, history, verified: false }), intext, reference, metadata.title || "", docId]
     );
     return Response.json({ ok: true, intext, reference });
+  }
+
+  // Marquer la référence comme vérifiée (ou non) par Camil
+  if (b.verified !== undefined && Object.keys(b).length === 1) {
+    await q(`update documents set metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{verified}', $1::jsonb) where id = $2`, [JSON.stringify(!!b.verified), docId]);
+    return Response.json({ ok: true });
   }
 
   // Annuler la dernière modification de référence (auteur, type, référence, titre)
@@ -67,21 +79,41 @@ export async function PATCH(request, { params }) {
     const hist = Array.isArray(cur?.metadata?.history) ? [...cur.metadata.history] : [];
     const last = hist.pop();
     if (!last) return Response.json({ error: "Rien à annuler" }, { status: 400 });
-    await q(
-      `update documents set intext = $1, reference = $2, kind = $3, title = $4, metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{history}', $5::jsonb) where id = $6`,
-      [last.intext, last.reference, last.kind, last.title, JSON.stringify(hist), docId]
-    );
+    const restoredMeta = { ...(last.metadata || cur.metadata || {}), history: hist };
+    await q(`update documents set intext = $1, reference = $2, kind = $3, title = $4, metadata = $5 where id = $6`, [
+      last.intext,
+      last.reference,
+      last.kind,
+      last.title,
+      JSON.stringify(restoredMeta),
+      docId,
+    ]);
     return Response.json({ ok: true, restored: last });
   }
 
   // Avant toute modification à la main : on garde l'état précédent (pour « annuler »)
-  if (["intext", "reference", "kind", "title"].some((f) => b[f] !== undefined)) {
+  if (["intext", "reference", "kind", "title", "metadata"].some((f) => b[f] !== undefined)) {
     const cur = (await q(`select intext, reference, kind, title, metadata from documents where id = $1`, [docId]))[0];
     if (cur) {
       const hist = Array.isArray(cur.metadata?.history) ? cur.metadata.history : [];
-      const entry = { intext: cur.intext, reference: cur.reference, kind: cur.kind, title: cur.title, at: new Date().toISOString() };
+      const { history: _h, ...prevMeta } = cur.metadata || {};
+      const entry = { intext: cur.intext, reference: cur.reference, kind: cur.kind, title: cur.title, metadata: prevMeta, at: new Date().toISOString() };
       await q(`update documents set metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{history}', $1::jsonb) where id = $2`, [JSON.stringify([...hist, entry].slice(-15)), docId]);
     }
+  }
+
+  // Champs bibliographiques modifiés à la main (auteurs, année, titre exact…) :
+  // la citation courte et la référence complète sont recalculées
+  if (b.metadata) {
+    const cur = (await q(`select metadata from documents where id = $1`, [docId]))[0]?.metadata || {};
+    const meta = { ...cur, ...b.metadata, error: undefined, ref_ok: true, edited_at: new Date().toISOString() };
+    const intext = meta.authors?.length || meta.year ? harvardInText(meta) : b.intext;
+    const reference = meta.title ? harvardReference(meta) : undefined;
+    await q(
+      `update documents set metadata = $1, intext = coalesce($2, intext), reference = coalesce($3, reference) where id = $4`,
+      [JSON.stringify(meta), intext || null, reference || null, docId]
+    );
+    if (b.intext === undefined) return Response.json({ ok: true, intext, reference });
   }
 
   // Une référence saisie ou validée à la main n'est plus signalée dans le Bilan
