@@ -6,7 +6,16 @@ import { api } from "@/lib/api";
 import { apaReference, harvardInText } from "@/lib/harvard";
 
 // Toutes les sources du master : vérifier, ouvrir, corriger auteurs / titre exact / année / type
-const TYPES = { article: "Article de revue", chapter: "Chapitre d'ouvrage", book: "Livre", report: "Rapport", web: "Page web", slides: "Diapos de cours", other: "Autre" };
+const TYPES = {
+  article: "Article de revue",
+  chapter: "Chapitre d'ouvrage",
+  book: "Livre",
+  report: "Rapport",
+  web: "Page web",
+  lecture: "Cours (vidéo, diapos, page Canvas de l'enseignant)",
+  other: "Autre",
+};
+const MEDIUM = { video: "Lecture recording", slides: "PowerPoint slides", screens: "PowerPoint slides", page: "Lecture notes" };
 const DOC_KINDS = { reading: "Lecture", slides: "Diapos", screens: "Captures", page: "Page Canvas", web: "Page web", video: "Vidéo", other: "Autre" };
 
 const authorsToText = (list = []) => list.map((a) => (a.initials ? `${a.family}, ${a.initials}` : a.family)).join("\n");
@@ -25,7 +34,7 @@ function textToAuthors(t) {
     });
 }
 
-function RefRow({ d, onSaved }) {
+function RefRow({ d, onSaved, siblings = [] }) {
   const m = d.metadata || {};
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(null);
@@ -39,13 +48,14 @@ function RefRow({ d, onSaved }) {
       editors_only: !!m.editors_only,
       year: m.year || "",
       title: m.title || d.title || "",
-      type: m.type || (d.kind === "slides" ? "slides" : d.kind === "web" || d.kind === "page" ? "web" : "article"),
-      container: m.container || "",
+      type: m.type === "slides" ? "lecture" : m.type || (["slides", "screens", "video", "page"].includes(d.kind) ? "lecture" : d.kind === "web" ? "web" : "article"),
+      container: m.container || (["slides", "screens", "video", "page"].includes(d.kind) ? [d.course_code, d.course_title].filter(Boolean).join(" ") : ""),
+      medium: m.medium || MEDIUM[d.kind] || "",
       book_editors: m.book_editors || "",
       volume: m.volume || "",
       issue: m.issue || "",
       pages: m.pages || "",
-      publisher: m.publisher || "",
+      publisher: m.publisher || (["slides", "screens", "video", "page"].includes(d.kind) ? "UiT The Arctic University of Norway" : ""),
       place: m.place || "",
       doi: m.doi || "",
       url: m.url || "",
@@ -104,7 +114,21 @@ function RefRow({ d, onSaved }) {
                 {Object.entries(TYPES).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </label>
-            <label className="sm:col-span-3">{f.type === "chapter" ? "Titre du livre" : f.type === "article" ? "Revue" : "Revue, site ou cours"}
+            {f.type === "lecture" && (
+              <p className="sm:col-span-4 text-slate-500">
+                Un cours se cite au nom de l'enseignant (auteur), avec l'année et le titre de la séance. Une séance en plusieurs vidéos ou diapos = une seule
+                référence : utilise « Reprendre la référence de… » sur les autres documents de la séance. Dans le texte : (Enseignant, année, slide 12) ou
+                (Enseignant, année, 14:32).
+              </p>
+            )}
+            {f.type === "lecture" && (
+              <label className="sm:col-span-2">Support
+                <select value={f.medium} onChange={(e) => setF({ ...f, medium: e.target.value })} className="w-full border rounded px-1">
+                  {["Lecture recording", "PowerPoint slides", "Lecture notes", "Lecture"].map((x) => <option key={x}>{x}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="sm:col-span-3">{f.type === "chapter" ? "Titre du livre" : f.type === "article" ? "Revue" : f.type === "lecture" ? "Cours (code et intitulé)" : "Revue, site ou cours"}
               <input value={f.container} onChange={(e) => setF({ ...f, container: e.target.value })} className="w-full border rounded px-1" />
             </label>
             {f.type === "chapter" && (
@@ -124,10 +148,27 @@ function RefRow({ d, onSaved }) {
             <p>Dans le texte : <strong>({preview.intext}, p. X)</strong></p>
             <p>APA 7 : {preview.apa}</p>
           </div>
+          {siblings.length > 0 && (
+            <label className="sm:col-span-6">Reprendre la référence de… (même séance de cours, même ouvrage)
+              <select defaultValue="" onChange={(e) => {
+                const o = siblings.find((x) => String(x.id) === e.target.value);
+                if (!o) return;
+                const om = o.metadata || {};
+                setF({ ...f, authors: authorsToText(om.authors), editors_only: !!om.editors_only, year: om.year || "", title: om.title || o.title || "", type: om.type || f.type,
+                  container: om.container || "", book_editors: om.book_editors || "", volume: om.volume || "", issue: om.issue || "", publisher: om.publisher || "",
+                  place: om.place || "", doi: om.doi || "", url: om.url || f.url, medium: om.medium || f.medium });
+              }} className="w-full border rounded px-1">
+                <option value="">— choisir un document du même module —</option>
+                {siblings.map((x) => <option key={x.id} value={x.id}>({x.intext}) {x.metadata?.title || x.title}</option>)}
+              </select>
+            </label>
+          )}
           <div className="sm:col-span-6 flex flex-wrap gap-2">
             <button onClick={() => act({ metadata: meta }, "save")} disabled={!!busy} className="px-2 py-1 rounded bg-slate-900 text-white disabled:opacity-50">{busy === "save" ? "…" : "Enregistrer"}</button>
             <button onClick={() => act({ metadata: { ...meta, verified: true } }, "save")} disabled={!!busy} className="px-2 py-1 rounded bg-green-700 text-white disabled:opacity-50">Enregistrer et marquer vérifiée</button>
             <button onClick={() => act({ redetect: true }, "redetect")} disabled={!!busy} className="px-2 py-1 rounded bg-slate-200">{busy === "redetect" ? "Détection…" : "Détecter automatiquement (Crossref)"}</button>
+            <button onClick={() => confirm("Ce document est une fiche perso ou un de tes travaux : il ne sera plus jamais cité comme source (mais reste utilisable pour tes résumés). Continuer ?") && act({ kind: "notes" }, "save")}
+              disabled={!!busy} className="px-2 py-1 rounded bg-white border text-red-700">Ne pas citer (fiche ou travail perso)</button>
             {d.history_count > 0 && <button onClick={() => act({ undo: true }, "undo")} disabled={!!busy} className="px-2 py-1 rounded bg-white border">Annuler la dernière modification</button>}
           </div>
         </div>
@@ -206,7 +247,9 @@ export default function References() {
             <Link href={`/chapter/${g.chapterId}`} className="hover:underline">{g.label}</Link>
           </h2>
           <ul className="space-y-1">
-            {g.items.map((d) => <RefRow key={d.id} d={d} onSaved={load} />)}
+            {g.items.map((d) => (
+              <RefRow key={d.id} d={d} onSaved={load} siblings={docs.filter((x) => x.module_id === d.module_id && x.id !== d.id)} />
+            ))}
           </ul>
         </section>
       ))}
