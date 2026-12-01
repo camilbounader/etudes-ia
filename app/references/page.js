@@ -18,6 +18,13 @@ const TYPES = {
 const MEDIUM = { video: "Lecture recording", slides: "PowerPoint slides", screens: "PowerPoint slides", page: "Lecture notes" };
 const DOC_KINDS = { reading: "Lecture", slides: "Diapos", screens: "Captures", page: "Page Canvas", web: "Page web", video: "Vidéo", other: "Autre" };
 
+// « SVF-3208-1 26H Contemp. issues » + « SVF-3208-1 26H Contemporary issues in … » -> « SVF-3208 Contemporary issues in … »
+function courseName(d) {
+  const code = (String(d.course_code || "").match(/[A-Z]{2,4}-\d{3,4}/) || [])[0] || "";
+  const title = String(d.course_title || "").replace(/^[A-Z]{2,4}-\d{3,4}(-\d+)?\s*(\d{2}[HV])?\s*/, "").trim();
+  return [code, title].filter(Boolean).join(" ");
+}
+
 const authorsToText = (list = []) => list.map((a) => (a.initials ? `${a.family}, ${a.initials}` : a.family)).join("\n");
 function textToAuthors(t) {
   return String(t || "")
@@ -49,7 +56,7 @@ function RefRow({ d, onSaved, siblings = [] }) {
       year: m.year || "",
       title: m.title || d.title || "",
       type: m.type === "slides" ? "lecture" : m.type || (["slides", "screens", "video", "page"].includes(d.kind) ? "lecture" : d.kind === "web" ? "web" : "article"),
-      container: m.container || (["slides", "screens", "video", "page"].includes(d.kind) ? [d.course_code, d.course_title].filter(Boolean).join(" ") : ""),
+      container: (m.container && /^([A-Z]{2,4}-\d{3,4}).*\1/.test(m.container) ? courseName(d) : m.container) || (["slides", "screens", "video", "page"].includes(d.kind) ? courseName(d) : ""),
       medium: m.medium || MEDIUM[d.kind] || "",
       book_editors: m.book_editors || "",
       volume: m.volume || "",
@@ -136,16 +143,33 @@ function RefRow({ d, onSaved, siblings = [] }) {
                 <input value={f.book_editors} onChange={(e) => setF({ ...f, book_editors: e.target.value })} className="w-full border rounded px-1" />
               </label>
             )}
-            <label>Volume<input value={f.volume} onChange={(e) => setF({ ...f, volume: e.target.value })} className="w-full border rounded px-1" /></label>
-            <label>Numéro<input value={f.issue} onChange={(e) => setF({ ...f, issue: e.target.value })} className="w-full border rounded px-1" /></label>
-            <label>Pages<input value={f.pages} onChange={(e) => setF({ ...f, pages: e.target.value })} className="w-full border rounded px-1" placeholder="31–38" /></label>
-            <label>DOI<input value={f.doi} onChange={(e) => setF({ ...f, doi: e.target.value })} className="w-full border rounded px-1" placeholder="10.xxxx/…" /></label>
-            <label className="sm:col-span-2">Éditeur<input value={f.publisher} onChange={(e) => setF({ ...f, publisher: e.target.value })} className="w-full border rounded px-1" /></label>
-            <label>Lieu<input value={f.place} onChange={(e) => setF({ ...f, place: e.target.value })} className="w-full border rounded px-1" /></label>
-            <label>Lien<input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} className="w-full border rounded px-1" /></label>
+            {/* champs utiles selon le type (les autres restent cachés) */}
+            {f.type === "article" && (
+              <>
+                <label title="Numéro du volume de la revue (sur la 1re page de l'article)">Volume<input value={f.volume} onChange={(e) => setF({ ...f, volume: e.target.value })} className="w-full border rounded px-1" /></label>
+                <label title="Numéro du fascicule (issue)">Numéro<input value={f.issue} onChange={(e) => setF({ ...f, issue: e.target.value })} className="w-full border rounded px-1" /></label>
+              </>
+            )}
+            {["article", "chapter"].includes(f.type) && (
+              <label title="Pages de l'article ou du chapitre dans la revue ou le livre">Pages<input value={f.pages} onChange={(e) => setF({ ...f, pages: e.target.value })} className="w-full border rounded px-1" placeholder="31–38" /></label>
+            )}
+            {["article", "chapter", "book", "report"].includes(f.type) && (
+              <label title="Identifiant 10.xxxx/… s'il existe (sinon laisser vide)">DOI<input value={f.doi} onChange={(e) => setF({ ...f, doi: e.target.value })} className="w-full border rounded px-1" placeholder="10.xxxx/… (facultatif)" /></label>
+            )}
+            {f.type !== "article" && (
+              <label className="sm:col-span-2" title={f.type === "lecture" ? "L'université" : "La maison d'édition ou l'organisme"}>
+                {f.type === "lecture" ? "Université" : f.type === "web" ? "Site ou organisme" : "Éditeur"}
+                <input value={f.publisher} onChange={(e) => setF({ ...f, publisher: e.target.value })} className="w-full border rounded px-1" />
+              </label>
+            )}
+            {!["article", "chapter", "book"].includes(f.type) || !f.doi ? (
+              <label className="sm:col-span-2" title="Adresse de la page (Canvas, site…). Inutile si un DOI est indiqué.">Lien<input value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} className="w-full border rounded px-1" placeholder="https://…" /></label>
+            ) : null}
           </div>
           <div className="sm:col-span-6 bg-slate-50 border rounded p-2">
-            <p>Dans le texte : <strong>({preview.intext}, p. X)</strong></p>
+            <p>Dans le texte : <strong>({preview.intext}{f.type === "lecture" ? (d.kind === "video" ? ", 14:32" : d.kind === "page" ? "" : ", slide 12") : ", p. X"})</strong>
+              {f.type === "lecture" && !f.authors.trim() && <span className="text-amber-700"> · ajoute l'enseignant comme auteur (sinon le titre sert d'auteur)</span>}
+            </p>
             <p>APA 7 : {preview.apa}</p>
           </div>
           {siblings.length > 0 && (
