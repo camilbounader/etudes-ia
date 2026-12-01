@@ -87,7 +87,7 @@ function RefRow({ d, onSaved, siblings = [] }) {
         <span className="text-slate-600 flex-1 min-w-60">{m.title || d.title}</span>
         <span className="text-xs text-slate-500">{TYPES[m.type] || DOC_KINDS[d.kind] || d.kind}</span>
         {d.blob_url && <a href={d.blob_url} target="_blank" className="text-xs text-blue-700 underline">ouvrir</a>}
-        <Link href={`/document/${d.id}`} target="_blank" className="text-xs text-blue-700 underline">texte</Link>
+        <Link href={`/document/${d.id}`} className="text-xs text-blue-700 underline">texte</Link>
         <button onClick={() => (open ? setOpen(false) : startEdit())} className="text-xs px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200">{open ? "fermer" : "modifier"}</button>
         <button onClick={() => act({ verified: !verified }, "verify")} disabled={!!busy}
           className={`text-xs px-2 py-0.5 rounded ${verified ? "bg-green-100 text-green-800" : "bg-amber-500 text-white"}`}>

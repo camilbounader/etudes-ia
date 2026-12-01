@@ -937,7 +937,7 @@ export default function AtelierPage() {
           )}
           <label className="block text-sm font-medium">
             Déclaration d'usage de l'IA (modifiable, vide = pas de déclaration) ·{" "}
-            <Link href="/declarations" target="_blank" className="text-blue-700 underline font-normal">voir les 4 modèles</Link>
+            <Link href="/declarations" className="text-blue-700 underline font-normal">voir les 4 modèles</Link>
           </label>
           <AutoText value={declaration} onChange={(e) => setDeclaration(e.target.value)} min={4} />
           <div className="flex flex-wrap gap-2 items-center">

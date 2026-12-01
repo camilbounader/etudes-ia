@@ -74,8 +74,8 @@ export default function DocRefEditor({ documentId, page, onChanged }) {
       </p>
       <div className="flex flex-wrap gap-2">
         {openUrl && <a href={openUrl} target="_blank" className="px-2 py-0.5 rounded bg-white border hover:bg-slate-100">Ouvrir {pageNum ? `(page ${pageNum})` : ""}</a>}
-        <Link href={`/document/${doc.id}`} target="_blank" className="px-2 py-0.5 rounded bg-white border hover:bg-slate-100">Voir le texte</Link>
-        {doc.chapter_id && <Link href={`/chapter/${doc.chapter_id}`} target="_blank" className="px-2 py-0.5 rounded bg-white border hover:bg-slate-100">Chapitre</Link>}
+        <Link href={`/document/${doc.id}`} className="px-2 py-0.5 rounded bg-white border hover:bg-slate-100">Voir le texte</Link>
+        {doc.chapter_id && <Link href={`/chapter/${doc.chapter_id}`} className="px-2 py-0.5 rounded bg-white border hover:bg-slate-100">Chapitre</Link>}
       </div>
       <div className="grid sm:grid-cols-3 gap-2">
         <label className="sm:col-span-1">Citation courte

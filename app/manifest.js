@@ -7,6 +7,8 @@ export default function manifest() {
     start_url: "/",
     scope: "/",
     display: "standalone",
+    // un lien vers l'appli s'ouvre dans la fenêtre déjà ouverte, pas dans une deuxième
+    launch_handler: { client_mode: ["navigate-existing", "auto"] },
     background_color: "#f8fafc",
     theme_color: "#003349",
     lang: "fr",

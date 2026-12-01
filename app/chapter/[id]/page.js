@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import { importPdf, importScreens, importAny, IMPORT_ACCEPT } from "@/lib/importer";
+import TabRecorder from "@/components/TabRecorder";
 import Sheets from "@/components/Sheets";
 import Works from "@/components/Works";
 import ChapterNav from "@/components/ChapterNav";
@@ -268,6 +269,8 @@ export default function ChapterPage() {
           <pre className="bg-slate-50 border rounded p-2 text-xs whitespace-pre-wrap max-h-48 overflow-auto">{log.join("\n")}</pre>
         )}
       </section>
+
+      <TabRecorder onRecorded={(file) => importFiles([file])} />
 
       <Sheets chapter={chapter} />
 
