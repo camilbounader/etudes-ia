@@ -53,3 +53,14 @@ export async function POST(request, { params }) {
     return Response.json({ error: String(err.message || err) }, { status: 500 });
   }
 }
+
+// DELETE : efface le texte indexé (pages et passages), avant de le remplacer
+export async function DELETE(request, { params }) {
+  const denied = await guard();
+  if (denied) return denied;
+  await ensureSchema();
+  const { id } = await params;
+  await q(`delete from chunks where document_id = $1`, [Number(id)]);
+  await q(`delete from pages where document_id = $1`, [Number(id)]);
+  return Response.json({ ok: true });
+}
