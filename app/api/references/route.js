@@ -13,7 +13,6 @@ export async function GET() {
             ch.id as chapter_id, ch.title as chapter_title, m.id as module_id, m.title as module_title,
             co.id as course_id, co.code as course_code, co.title as course_title, co.semester
        from documents d join chapters ch on ch.id = d.chapter_id join modules m on m.id = ch.module_id join courses co on co.id = m.course_id
-      where d.kind not in ('notes', 'own', 'assignment')
       order by co.semester nulls last, co.code nulls last, co.id, m.position, m.id, ch.position, ch.id, d.id`
   );
   return Response.json({ documents: rows });

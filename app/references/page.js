@@ -101,6 +101,12 @@ function RefRow({ d, onSaved, siblings = [] }) {
           {verified ? "vérifiée" : "marquer vérifiée"}
         </button>
       </div>
+      {["notes", "own", "assignment"].includes(d.kind) && (
+        <p className="text-xs text-red-700 ml-5">
+          Non cité ({d.kind === "notes" ? "fiche perso" : d.kind === "own" ? "ton travail" : "consigne"}).{" "}
+          <button onClick={() => act({ kind: "reading" }, "save")} className="underline">Le rendre citable à nouveau (lecture)</button>
+        </p>
+      )}
       {!open && d.reference && <p className="text-xs text-slate-500 mt-1 ml-5">{m.title ? apaReference(m) : d.reference}</p>}
       {msg && <p className="text-xs text-slate-600 ml-5">{msg}</p>}
       {open && f && (
@@ -206,6 +212,7 @@ export default function References() {
   const [filter, setFilter] = useState("todo");
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState("");
+  const [touched, setTouched] = useState(new Set());
 
   async function load() {
     const r = await api("/api/references");
@@ -217,12 +224,19 @@ export default function References() {
 
   const shown = useMemo(() => {
     const s = search.trim().toLowerCase();
+    const NOT_CITED = ["notes", "own", "assignment"];
     return (docs || []).filter((d) => {
-      if (filter === "todo" && d.metadata?.verified) return false;
-      if (filter === "done" && !d.metadata?.verified) return false;
+      const hidden = NOT_CITED.includes(d.kind);
+      if (filter === "hidden") {
+        if (!hidden) return false;
+      } else if (hidden && !touched.has(d.id)) return false;
+      if (!touched.has(d.id)) {
+        if (filter === "todo" && d.metadata?.verified) return false;
+        if (filter === "done" && !d.metadata?.verified) return false;
+      }
       return !s || `${d.intext} ${d.title} ${d.metadata?.title || ""} ${d.course_code} ${d.chapter_title}`.toLowerCase().includes(s);
     });
-  }, [docs, filter, search]);
+  }, [docs, filter, search, touched]);
 
   async function detectAll() {
     const list = shown.filter((d) => !d.metadata?.verified && !["slides", "video", "page"].includes(d.kind));
@@ -236,8 +250,9 @@ export default function References() {
   }
 
   if (!docs) return <main className="p-6">Chargement…</main>;
-  const total = docs.length;
-  const done = docs.filter((d) => d.metadata?.verified).length;
+  const citable = docs.filter((d) => !["notes", "own", "assignment"].includes(d.kind));
+  const total = citable.length;
+  const done = citable.filter((d) => d.metadata?.verified).length;
 
   // regroupement cours › module › chapitre
   const groups = [];
@@ -257,8 +272,8 @@ export default function References() {
       </p>
       <div className="flex flex-wrap gap-2 items-center text-sm">
         <span className="font-medium">{done} / {total} vérifiée(s)</span>
-        {[["todo", "À vérifier"], ["done", "Vérifiées"], ["all", "Toutes"]].map(([k, v]) => (
-          <button key={k} onClick={() => setFilter(k)} className={`px-2 py-1 rounded ${filter === k ? "bg-[#003349] text-white" : "bg-white border"}`}>{v}</button>
+        {[["todo", "À vérifier"], ["done", "Vérifiées"], ["all", "Toutes"], ["hidden", "Non citées (fiches, travaux)"]].map(([k, v]) => (
+          <button key={k} onClick={() => { setFilter(k); setTouched(new Set()); }} className={`px-2 py-1 rounded ${filter === k ? "bg-[#003349] text-white" : "bg-white border"}`}>{v}</button>
         ))}
         <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher (auteur, titre, cours, chapitre…)" className="border rounded px-2 py-1 flex-1 min-w-60" />
         <button onClick={detectAll} disabled={!!busy} className="px-2 py-1 rounded bg-slate-200 hover:bg-slate-300 disabled:opacity-50">Détecter automatiquement les non vérifiées</button>
@@ -272,7 +287,8 @@ export default function References() {
           </h2>
           <ul className="space-y-1">
             {g.items.map((d) => (
-              <RefRow key={d.id} d={d} onSaved={load} siblings={docs.filter((x) => x.module_id === d.module_id && x.id !== d.id)} />
+              <RefRow key={d.id} d={d} onSaved={async () => { setTouched((t) => new Set(t).add(d.id)); await load(); }}
+                siblings={docs.filter((x) => x.module_id === d.module_id && x.id !== d.id && !["notes", "own", "assignment"].includes(x.kind))} />
             ))}
           </ul>
         </section>
