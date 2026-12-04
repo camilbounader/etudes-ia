@@ -24,6 +24,26 @@ export default function Parametres() {
       setStorage({ error: e.message });
     }
   }
+  const [migr, setMigr] = useState(null);
+  async function migrate() {
+    if (!confirm("Déplacer tous les fichiers d'origine de Vercel Blob vers ton Google Drive ? Les liens « p. X » continueront de marcher. Ça peut prendre plusieurs minutes : laisse la page ouverte.")) return;
+    let moved = 0, freed = 0, failed = [];
+    setMigr({ running: true, moved, freed });
+    for (let round = 0; round < 30; round++) {
+      let r;
+      try {
+        r = await api("/api/storage", { method: "POST", body: { action: "migrate" } });
+      } catch (e) {
+        setMigr({ error: String(e.message || e), moved, freed });
+        return;
+      }
+      moved += r.moved; freed += r.freed; failed = r.failed;
+      setMigr({ running: true, moved, freed, left: r.leftTotal });
+      if (!r.moved || r.leftTotal <= failed.length) break;
+    }
+    setMigr({ done: true, moved, freed, failed });
+    loadStorage();
+  }
   async function freeBlob(b) {
     const what = b.doc ? `le fichier d'origine de « ${b.doc.title} » (le texte reste dans l'appli, seul le lien vers le fichier disparaît)` : `le fichier « ${b.path} » (rattaché à aucun document)`;
     if (!confirm(`Supprimer ${what} ?`)) return;
@@ -162,12 +182,27 @@ export default function Parametres() {
       </section>
 
       <section className="bg-white border rounded-xl p-4 space-y-2 text-sm">
-        <h2 className="font-semibold">Stockage des fichiers (Vercel Blob, 1 Go gratuit)</h2>
+        <h2 className="font-semibold">Anciens fichiers dans Vercel Blob (1 Go gratuit)</h2>
         <p className="text-slate-600">
-          Les PDF sont gardés pour les liens « p. X » et les figures. Si le stockage est plein, supprime les plus gros fichiers d'origine :
-          le texte, les passages et les références restent dans l'appli. Tes fichiers restent aussi dans Google Drive s'ils y ont été copiés.
+          Les nouveaux fichiers vont déjà dans ton Google Drive. Ceux importés avant restent dans Vercel Blob :
+          le bouton ci-dessous les déplace tous vers Drive (sans perte : mêmes PDF, liens « p. X » et figures conservés), puis vide Blob.
         </p>
-        <button onClick={loadStorage} className="px-3 py-1.5 rounded bg-slate-200 hover:bg-slate-300">Voir l'occupation</button>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={loadStorage} className="px-3 py-1.5 rounded bg-slate-200 hover:bg-slate-300">Voir l'occupation</button>
+          <button onClick={migrate} disabled={migr?.running} className="px-3 py-1.5 rounded bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-50">
+            Tout déplacer vers Google Drive
+          </button>
+        </div>
+        {migr && (
+          <p className={migr.error ? "text-red-700" : "text-slate-700"}>
+            {migr.running && "En cours… "}
+            {migr.done && "Terminé : "}
+            {migr.moved} fichier(s) déplacé(s), {(migr.freed / 1e6).toFixed(0)} Mo libérés
+            {migr.left !== undefined && migr.running && ` · reste ${migr.left}`}
+            {migr.error && ` · erreur : ${migr.error}`}
+            {migr.failed?.length > 0 && ` · ${migr.failed.length} échec(s) : ${migr.failed.map((f) => f.error).join(" ; ")}`}
+          </p>
+        )}
         {storage?.loading && <p>Calcul…</p>}
         {storage?.error && <p className="text-red-700">{storage.error}</p>}
         {storage?.total !== undefined && (
