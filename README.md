@@ -20,6 +20,8 @@ Outil personnel pour le master : import du corpus, citations Harvard à la page 
 
 Facultatif : `CLAUDE_MODEL_FAST`, `CLAUDE_MODEL_MAIN`, `CLAUDE_MODEL_BEST`, `GEMINI_EMBED_MODEL` pour changer de modèle sans toucher au code.
 
+Pour la nébuleuse (facultatif) : `NEBULEUSE_CLE`, une longue valeur au hasard (20 caractères au moins). Elle ouvre `/api/resume`, qui donne seulement le titre et la date des devoirs à rendre.
+
 ## Premier démarrage
 
 1. Ouvre l'application, connecte-toi avec `APP_PASSWORD`.
